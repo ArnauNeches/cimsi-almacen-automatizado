@@ -1,0 +1,10 @@
+---
+- name: Reiniciar HAProxy
+  ansible.builtin.service:
+    name: haproxy
+    state: restarted
+
+- name: Reiniciar Keepalived
+  ansible.builtin.service:
+    name: keepalived
+    state: restarted

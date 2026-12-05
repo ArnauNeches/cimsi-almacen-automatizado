@@ -1,0 +1,50 @@
+---
+- name: Actualizar índice de paquetes
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Instalar dependencias del nodo
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - chrony
+      - curl
+      - iptables
+    state: present
+
+- name: Configurar zona horaria
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Asegurar sincronización horaria
+  ansible.builtin.service:
+    name: chrony
+    enabled: true
+    state: started
+
+- name: Crear directorios de K3s
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/rancher/k3s
+    - /var/lib/rancher/k3s/agent/images
+
+- name: Descargar instalador oficial de K3s
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /tmp/install-k3s.sh
+    mode: "0755"
+    force: true
+
+- name: Instalar token de clúster
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/token
+    content: "{{ k3s_token }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+

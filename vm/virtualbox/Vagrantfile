@@ -1,0 +1,50 @@
+node_number = Integer(File.read(File.join(__dir__, ".node-number")).strip)
+bridge = File.read(File.join(__dir__, ".bridge")).strip
+public_key = File.join(__dir__, ".ansible-controller.pub")
+role = node_number <= 3 ? "server" : "agent"
+node_name = "k3s-#{role}-#{node_number <= 3 ? node_number : node_number - 3}"
+node_mac = format("0243494D53%02X", node_number)
+node_mac_colon = node_mac.scan(/../).join(":").downcase
+node_ip = "192.168.1.#{159 + node_number}"
+cpu_file = File.join(__dir__, ".cpu-count")
+default_cpus = role == "server" ? 2 : 4
+cpus = File.exist?(cpu_file) ? Integer(File.read(cpu_file).strip) : default_cpus
+raise "El número de CPU debe estar entre 1 y 16" unless (1..16).cover?(cpus)
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "bento/ubuntu-24.04"
+  config.vm.hostname = node_name
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+  config.vm.network "public_network", bridge: bridge, mac: node_mac
+
+  config.vm.provider "virtualbox" do |virtualbox|
+    virtualbox.name = "cimsi-#{node_name}"
+    virtualbox.memory = role == "server" ? 2048 : 4096
+    virtualbox.cpus = cpus
+  end
+
+  config.vm.provision "file", source: public_key, destination: "/tmp/ansible-controller.pub"
+  config.vm.provision "shell", inline: <<-SHELL
+    apt-get update
+    apt-get install -y python3
+    cat /tmp/ansible-controller.pub >>/home/vagrant/.ssh/authorized_keys
+    rm -f /tmp/ansible-controller.pub
+  SHELL
+
+  config.vm.provision "shell", inline: <<-SHELL
+cat >/etc/netplan/99-cimsi-static.yaml <<NETPLAN
+network:
+  version: 2
+  ethernets:
+    cimsi-lan:
+      match:
+        macaddress: "#{node_mac_colon}"
+      set-name: lan0
+      dhcp4: false
+      addresses:
+        - "#{node_ip}/24"
+NETPLAN
+    chmod 600 /etc/netplan/99-cimsi-static.yaml
+    netplan generate
+  SHELL
+end

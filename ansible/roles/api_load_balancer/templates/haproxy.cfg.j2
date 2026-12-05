@@ -1,0 +1,26 @@
+global
+    log /dev/log local0
+    log /dev/log local1 notice
+    user haproxy
+    group haproxy
+    daemon
+
+defaults
+    log global
+    mode tcp
+    option tcplog
+    timeout connect 5s
+    timeout client  60s
+    timeout server  60s
+
+frontend k3s_api
+    bind *:{{ k3s_api_lb_port }}
+    default_backend k3s_servers
+
+backend k3s_servers
+    option tcp-check
+    balance roundrobin
+{% for host in groups['k3s_servers'] %}
+    server {{ host }} {{ hostvars[host].ansible_host }}:6443 check fall 3 rise 2
+{% endfor %}
+

@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: automated-warehouse
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: automated-warehouse
+spec:
+  groups:
+    - name: warehouse.rules
+      rules:
+        - alert: RabbitMQClusterUnavailable
+          expr: count(up{namespace="warehouse",pod=~"warehouse-server-.*"} == 1) < 2
+          for: 1m
+          labels: {severity: critical}
+          annotations:
+            summary: "RabbitMQ ha perdido la mayoría disponible"
+            description: "Hay menos de dos nodos RabbitMQ accesibles durante un minuto."
+        - alert: OrdersQueueBacklog
+          expr: sum(rabbitmq_queue_messages_ready{namespace="warehouse",queue="orders.ready"}) > 100
+          for: 2m
+          labels: {severity: warning}
+          annotations:
+            summary: "La cola de pedidos supera 100 mensajes"
+            description: "KEDA debería aumentar los robots; revisar capacidad si persiste."
+        - alert: DeadLetterQueueNotEmpty
+          expr: sum(rabbitmq_queue_messages{namespace="warehouse",queue="orders.dead"}) > 0
+          for: 30s
+          labels: {severity: warning}
+          annotations:
+            summary: "Existen pedidos en la DLQ"
+            description: "Hay mensajes inválidos o pedidos que agotaron sus reintentos."
+        - alert: NoRobotConsumers
+          expr: sum(rabbitmq_queue_consumers{namespace="warehouse",queue="orders.ready"}) < 1 and sum(rabbitmq_queue_messages_ready{namespace="warehouse",queue="orders.ready"}) > 0
+          for: 1m
+          labels: {severity: critical}
+          annotations:
+            summary: "No hay robots consumiendo pedidos"
+            description: "La cola tiene trabajo pendiente y no registra consumidores."
+

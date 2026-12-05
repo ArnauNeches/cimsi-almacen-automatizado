@@ -1,0 +1,34 @@
+---
+- name: Validar los nodos antes del despliegue
+  hosts: all
+  gather_facts: true
+  become: false
+  vars:
+    expected_memory_mb: "{{ server_min_memory_mb if inventory_hostname in groups['k3s_servers'] else worker_min_memory_mb }}"
+  tasks:
+    - name: Comprobar sistema operativo compatible
+      ansible.builtin.assert:
+        that:
+          - ansible_os_family == 'Debian'
+          - ansible_distribution_major_version | int >= 22 or ansible_distribution == 'Debian'
+        fail_msg: "Se requiere Ubuntu 22.04+ o Debian equivalente en {{ inventory_hostname }}"
+
+    - name: Comprobar memoria y disco
+      ansible.builtin.assert:
+        that:
+          - ansible_memtotal_mb | int >= expected_memory_mb | int
+          - (ansible_facts.mounts | selectattr('mount', 'equalto', '/') | first).size_available >= minimum_free_disk_gb * 1024 * 1024 * 1024
+        fail_msg: "Recursos insuficientes en {{ inventory_hostname }}"
+
+- name: Validar estructura del inventario
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Exigir tres servidores y al menos un agente
+      ansible.builtin.assert:
+        that:
+          - groups['k3s_servers'] | length == 3
+          - groups['k3s_agents'] | length >= 1
+          - groups['all'] | map('extract', hostvars, 'ansible_host') | list | unique | length == groups['all'] | length
+        fail_msg: "El inventario debe tener tres servidores, agentes y direcciones únicas"
+

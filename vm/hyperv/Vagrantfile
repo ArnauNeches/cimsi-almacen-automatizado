@@ -1,0 +1,55 @@
+node_number = Integer(File.read(File.join(__dir__, ".node-number")).strip)
+public_key = File.join(__dir__, ".ansible-controller.pub")
+role = node_number <= 3 ? "server" : "agent"
+node_name = "k3s-#{role}-#{node_number <= 3 ? node_number : node_number - 3}"
+node_mac = format("0243494D53%02X", node_number)
+node_mac_colon = node_mac.scan(/../).join(":").downcase
+node_ip = "192.168.1.#{159 + node_number}"
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "gusztavvargadr/ubuntu-server-2404-lts"
+  config.vm.box_version = "2607.0.0"
+  config.vm.hostname = node_name
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+  config.vm.network "public_network", bridge: "CIMSI-External"
+
+  config.vm.provider "hyperv" do |hyperv|
+    hyperv.vmname = "cimsi-#{node_name}"
+    hyperv.mac = node_mac
+    hyperv.memory = role == "server" ? 2048 : 4096
+    hyperv.cpus = role == "server" ? 2 : 4
+  end
+
+  config.vm.provision "file", source: public_key, destination: "/tmp/ansible-controller.pub"
+  config.vm.provision "shell", inline: <<-SHELL
+    apt-get update
+    apt-get install -y python3
+    cat /tmp/ansible-controller.pub >>/home/vagrant/.ssh/authorized_keys
+    rm -f /tmp/ansible-controller.pub
+  SHELL
+
+  config.vm.provision "shell", inline: <<-SHELL
+cat >/etc/netplan/99-cimsi-static.yaml <<NETPLAN
+network:
+  version: 2
+  ethernets:
+    cimsi-lan:
+      match:
+        macaddress: "#{node_mac_colon}"
+      set-name: lan0
+      dhcp4: false
+      dhcp6: true
+      accept-ra: true
+      addresses:
+        - "#{node_ip}/24"
+      routes:
+        - to: default
+          via: 192.168.1.1
+      nameservers:
+        addresses:
+          - 192.168.1.1
+NETPLAN
+    chmod 600 /etc/netplan/99-cimsi-static.yaml
+    netplan generate
+  SHELL
+end

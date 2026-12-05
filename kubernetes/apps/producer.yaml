@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: producer
+  namespace: warehouse
+  labels:
+    app.kubernetes.io/name: producer
+    app.kubernetes.io/part-of: automated-warehouse
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: producer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: producer
+        app.kubernetes.io/part-of: automated-warehouse
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        warehouse.io/workload: platform
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: producer
+          image: warehouse/producer:1.0.0
+          imagePullPolicy: Never
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: RABBITMQ_USER, valueFrom: {secretKeyRef: {name: warehouse-app-credentials, key: username}}}
+            - {name: RABBITMQ_PASSWORD, valueFrom: {secretKeyRef: {name: warehouse-app-credentials, key: password}}}
+            - {name: RABBITMQ_URL, valueFrom: {secretKeyRef: {name: warehouse-app-credentials, key: uri}}}
+            - {name: RABBITMQ_HTTP_URL, value: "http://warehouse:15672"}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: producer
+  namespace: warehouse
+  labels:
+    app.kubernetes.io/name: producer
+spec:
+  selector:
+    app.kubernetes.io/name: producer
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: producer
+  namespace: warehouse
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: warehouse.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: producer
+                port: {name: http}
+

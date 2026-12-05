@@ -1,0 +1,35 @@
+# Alternativa no validada en macOS; la VM de la demostracion se creo manualmente.
+# Requiere Tart y el plugin vagrant-tart. Ajustar en0 al adaptador del Mac.
+# Usa DHCP: configurar despues 192.168.1.165 e interfaz LAN segun el inventario.
+Vagrant.configure("2") do |config|
+  config.vm.hostname = "k3s-agent-3"
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  # La imagen base requiere admin para crear el usuario vagrant de Ansible.
+  config.ssh.username = "admin"
+  config.ssh.password = "admin"
+
+  config.vm.provider "tart" do |tart|
+    tart.image = "ghcr.io/cirruslabs/ubuntu:24.04"
+    tart.name = "cimsi-k3s-agent-3"
+    tart.cpus = 4
+    tart.memory = 4096
+    tart.extra_run_args = ["--net-bridged=en0"]
+    tart.ip_resolver = "arp"
+  end
+
+  config.vm.provision "file", source: File.expand_path("~/.ssh/cimsi_ansible.pub"),
+    destination: "/tmp/cimsi_ansible.pub"
+  config.vm.provision "shell", inline: <<-SHELL
+    set -eu
+    apt-get update
+    apt-get install -y python3
+    id vagrant >/dev/null 2>&1 || useradd --create-home --shell /bin/bash vagrant
+    install -d -m 700 -o vagrant -g vagrant /home/vagrant/.ssh
+    install -m 600 -o vagrant -g vagrant /tmp/cimsi_ansible.pub /home/vagrant/.ssh/authorized_keys
+    echo 'vagrant ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/vagrant
+    chmod 440 /etc/sudoers.d/vagrant
+    visudo -cf /etc/sudoers.d/vagrant
+    rm /tmp/cimsi_ansible.pub
+  SHELL
+end

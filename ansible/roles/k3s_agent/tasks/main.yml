@@ -1,0 +1,28 @@
+---
+- name: Crear configuración del agente K3s
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reiniciar k3s-agent
+
+- name: Instalar agente K3s
+  ansible.builtin.command: /tmp/install-k3s.sh
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: agent
+    INSTALL_K3S_SKIP_START: "true"
+  register: k3s_install
+  changed_when: "'Installing k3s to ' in k3s_install.stdout or 'Created symlink' in k3s_install.stderr"
+  notify: Reiniciar k3s-agent
+
+- name: Aplicar reinicio si cambió la configuración
+  ansible.builtin.meta: flush_handlers
+
+- name: Solicitar el arranque del agente K3s
+  ansible.builtin.systemd_service:
+    name: k3s-agent
+    state: started
+    no_block: true

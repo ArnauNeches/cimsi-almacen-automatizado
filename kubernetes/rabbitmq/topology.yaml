@@ -1,0 +1,143 @@
+apiVersion: rabbitmq.com/v1beta1
+kind: Vhost
+metadata:
+  name: warehouse-vhost
+  namespace: warehouse
+spec:
+  name: warehouse
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: User
+metadata:
+  name: warehouse-app-user
+  namespace: warehouse
+spec:
+  tags:
+    - management
+    - monitoring
+  importCredentialsSecret:
+    name: warehouse-app-credentials
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Permission
+metadata:
+  name: warehouse-app-permission
+  namespace: warehouse
+spec:
+  vhost: warehouse
+  user: warehouse-app
+  permissions:
+    configure: "^$"
+    write: "^(orders\\.direct|orders\\.dlx|amq\\.default)$"
+    read: "^(orders\\.ready|orders\\.dead)$"
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Exchange
+metadata:
+  name: orders-direct
+  namespace: warehouse
+spec:
+  name: orders.direct
+  vhost: warehouse
+  type: direct
+  durable: true
+  autoDelete: false
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Exchange
+metadata:
+  name: orders-dlx
+  namespace: warehouse
+spec:
+  name: orders.dlx
+  vhost: warehouse
+  type: direct
+  durable: true
+  autoDelete: false
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Queue
+metadata:
+  name: orders-ready
+  namespace: warehouse
+spec:
+  name: orders.ready
+  vhost: warehouse
+  type: quorum
+  durable: true
+  autoDelete: false
+  deletionPolicy: retain
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Queue
+metadata:
+  name: orders-dead
+  namespace: warehouse
+spec:
+  name: orders.dead
+  vhost: warehouse
+  type: quorum
+  durable: true
+  autoDelete: false
+  deletionPolicy: retain
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Policy
+metadata:
+  name: orders-safety-policy
+  namespace: warehouse
+spec:
+  name: orders-safety
+  vhost: warehouse
+  pattern: "^orders\\.ready$"
+  applyTo: quorum_queues
+  priority: 10
+  definition:
+    dead-letter-exchange: orders.dlx
+    dead-letter-routing-key: order.dead
+    delivery-limit: 5
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Binding
+metadata:
+  name: orders-to-ready
+  namespace: warehouse
+spec:
+  vhost: warehouse
+  source: orders.direct
+  destination: orders.ready
+  destinationType: queue
+  routingKey: order.created
+  rabbitmqClusterReference:
+    name: warehouse
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Binding
+metadata:
+  name: dlx-to-dead
+  namespace: warehouse
+spec:
+  vhost: warehouse
+  source: orders.dlx
+  destination: orders.dead
+  destinationType: queue
+  routingKey: order.dead
+  rabbitmqClusterReference:
+    name: warehouse
+

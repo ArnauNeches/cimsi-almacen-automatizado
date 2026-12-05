@@ -1,0 +1,37 @@
+global_defs {
+    router_id {{ inventory_hostname }}
+    enable_script_security
+}
+
+vrrp_script check_haproxy {
+    script "/usr/bin/killall -0 haproxy"
+    interval 2
+    weight -30
+    fall 2
+    rise 2
+}
+
+vrrp_instance K3S_API {
+    state {{ 'MASTER' if inventory_hostname == groups['k3s_servers'][0] else 'BACKUP' }}
+    interface {{ k3s_node_interface | default(ansible_default_ipv4.interface) }}
+    virtual_router_id 51
+    priority {{ 200 - groups['k3s_servers'].index(inventory_hostname) * 10 }}
+    advert_int 1
+    authentication {
+        auth_type PASS
+        auth_pass {{ k3s_vip_auth_pass }}
+    }
+    unicast_src_ip {{ ansible_host }}
+    unicast_peer {
+{% for host in groups['k3s_servers'] if host != inventory_hostname %}
+        {{ hostvars[host].ansible_host }}
+{% endfor %}
+    }
+    virtual_ipaddress {
+        {{ k3s_api_vip }}/32 dev {{ k3s_node_interface | default(ansible_default_ipv4.interface) }}
+    }
+    track_script {
+        check_haproxy
+    }
+}
+

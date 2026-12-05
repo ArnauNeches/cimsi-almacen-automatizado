@@ -1,0 +1,54 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: producer
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: automated-warehouse
+spec:
+  namespaceSelector:
+    matchNames: [warehouse]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: producer
+  endpoints:
+    - port: http
+      path: /metrics/
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: robots
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: automated-warehouse
+spec:
+  namespaceSelector:
+    matchNames: [warehouse]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: robot
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: rabbitmq
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: automated-warehouse
+spec:
+  namespaceSelector:
+    matchNames: [warehouse]
+  selector:
+    matchLabels:
+      warehouse.io/component: rabbitmq
+  podMetricsEndpoints:
+    - port: prometheus
+      path: /metrics
+      interval: 15s
+

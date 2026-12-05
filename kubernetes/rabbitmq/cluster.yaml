@@ -1,0 +1,48 @@
+apiVersion: rabbitmq.com/v1beta1
+kind: RabbitmqCluster
+metadata:
+  name: warehouse
+  namespace: warehouse
+  labels:
+    app.kubernetes.io/part-of: automated-warehouse
+spec:
+  replicas: 3
+  terminationGracePeriodSeconds: 120
+  persistence:
+    storageClassName: local-path
+    storage: 10Gi
+  resources:
+    requests:
+      cpu: 300m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  rabbitmq:
+    additionalConfig: |
+      disk_free_limit.relative = 1.5
+      vm_memory_high_watermark.relative = 0.60
+      queue_leader_locator = balanced
+      prometheus.return_per_object_metrics = true
+      consumer_timeout = 600000
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: warehouse.io/workload
+                operator: In
+                values: [platform]
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              warehouse.io/component: rabbitmq
+          topologyKey: kubernetes.io/hostname
+  override:
+    statefulSet:
+      spec:
+        template:
+          metadata:
+            labels:
+              warehouse.io/component: rabbitmq

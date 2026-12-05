@@ -1,0 +1,27 @@
+---
+- name: Crear configuración del servidor K3s
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reiniciar k3s
+
+- name: Instalar servidor K3s
+  ansible.builtin.command: /tmp/install-k3s.sh
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: server
+  register: k3s_install
+  changed_when: "'No change detected so skipping service start' not in k3s_install.stdout"
+
+- name: Aplicar reinicio si cambió la configuración
+  ansible.builtin.meta: flush_handlers
+
+- name: Esperar al API local
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 6443
+    timeout: 240
+

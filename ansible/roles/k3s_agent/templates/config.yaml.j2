@@ -1,0 +1,8 @@
+server: https://{{ k3s_api_vip }}:{{ k3s_api_lb_port }}
+token-file: /etc/rancher/k3s/token
+node-name: {{ inventory_hostname }}
+node-ip: {{ ansible_host }}
+flannel-iface: {{ k3s_node_interface | default(ansible_default_ipv4.interface) }}
+node-label:
+  - "warehouse.io/workload=platform"
+

@@ -1,0 +1,93 @@
+---
+- name: Preparar todos los nodos
+  hosts: all
+  become: true
+  gather_facts: true
+  roles:
+    - common
+
+- name: Instalar el endpoint estable del API
+  hosts: k3s_servers
+  become: true
+  gather_facts: true
+  roles:
+    - api_load_balancer
+
+- name: Inicializar el primer servidor K3s
+  hosts: k3s_servers[0]
+  become: true
+  serial: 1
+  roles:
+    - role: k3s_server
+      k3s_cluster_init: true
+
+- name: Incorporar los demás servidores K3s
+  hosts: k3s_servers[1:]
+  become: true
+  serial: 1
+  roles:
+    - role: k3s_server
+      k3s_cluster_init: false
+
+- name: Incorporar agentes K3s
+  hosts: k3s_agents
+  become: true
+  serial: 1
+  roles:
+    - k3s_agent
+
+- name: Recuperar kubeconfig y verificar el clúster
+  hosts: k3s_servers[0]
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Esperar a que todos los nodos estén preparados
+      ansible.builtin.command: /usr/local/bin/k3s kubectl wait --for=condition=Ready nodes --all --timeout=300s
+      changed_when: false
+
+    - name: Crear directorio local de artefactos
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/../../artifacts"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+
+    - name: Descargar kubeconfig
+      ansible.builtin.fetch:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: "{{ playbook_dir }}/../../artifacts/kubeconfig"
+        flat: true
+
+    - name: Sustituir el endpoint local por la dirección virtual
+      ansible.builtin.replace:
+        path: "{{ playbook_dir }}/../../artifacts/kubeconfig"
+        regexp: 'https://127\.0\.0\.1:6443'
+        replace: "https://{{ k3s_api_vip }}:{{ k3s_api_lb_port }}"
+      delegate_to: localhost
+      become: false
+
+    - name: Proteger kubeconfig
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/../../artifacts/kubeconfig"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+    - name: Verificar acceso local al clúster con kubeconfig
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - "{{ playbook_dir }}/../../artifacts/kubeconfig"
+          - get
+          - nodes
+          - --output=name
+      register: kubeconfig_check
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: kubeconfig_check.rc == 0
+      delegate_to: localhost
+      become: false
+

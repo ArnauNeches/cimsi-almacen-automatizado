@@ -1,0 +1,17 @@
+.secrets/
+cimsi_ansible
+cimsi_ansible.pub
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+artifacts/
+.vagrant/
+.vm/
+.node-number
+.bridge
+.cpu-count
+.ansible-controller.pub
+ansible/inventories/lab/hosts.yml
+build/
+tmp/

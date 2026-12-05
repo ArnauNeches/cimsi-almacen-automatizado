@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robot
+  namespace: warehouse
+  labels:
+    app.kubernetes.io/name: robot
+    app.kubernetes.io/part-of: automated-warehouse
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: robot
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: robot
+        app.kubernetes.io/part-of: automated-warehouse
+    spec:
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      nodeSelector:
+        warehouse.io/workload: platform
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: robot
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: robot
+          image: warehouse/consumer:1.0.0
+          imagePullPolicy: Never
+          ports:
+            - {name: metrics, containerPort: 8000}
+          env:
+            - {name: ROBOT_ID, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: RABBITMQ_URL, valueFrom: {secretKeyRef: {name: warehouse-app-credentials, key: uri}}}
+          resources:
+            requests: {cpu: 75m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            tcpSocket: {port: metrics}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: metrics}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: robot-metrics
+  namespace: warehouse
+  labels:
+    app.kubernetes.io/name: robot
+spec:
+  selector:
+    app.kubernetes.io/name: robot
+  ports:
+    - {name: metrics, port: 8000, targetPort: metrics}
+

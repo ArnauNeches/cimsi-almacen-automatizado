@@ -1,0 +1,24 @@
+---
+- name: Importar imágenes locales en los agentes
+  hosts: k3s_agents
+  serial: 1
+  become: true
+  gather_facts: true
+  vars:
+    image_build_root: "{{ playbook_dir }}/../../artifacts/images"
+    image_arch: "{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}"
+  tasks:
+    - name: Copiar imágenes correspondientes a la arquitectura
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/var/lib/rancher/k3s/agent/images/{{ item | basename }}"
+        mode: "0644"
+      loop: "{{ query('fileglob', image_build_root + '/' + image_arch + '/*.tar') }}"
+      notify: Reiniciar k3s-agent
+
+  handlers:
+    - name: Reiniciar k3s-agent
+      ansible.builtin.service:
+        name: k3s-agent
+        state: restarted
+

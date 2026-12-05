@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Almacén automatizado</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Control del almacén</h1>
+      <p>Envía pedidos y consulta cómo los robots los procesan.</p>
+    </header>
+
+    <section class="metrics" aria-label="Estado de las colas">
+      <article>
+        <span>Pendientes</span>
+        <strong id="ready">-</strong>
+        <small>Esperando a un robot</small>
+      </article>
+      <article>
+        <span>En proceso</span>
+        <strong id="unacked">-</strong>
+        <small>Asignados pero sin confirmar</small>
+      </article>
+      <article>
+        <span>Robots activos</span>
+        <strong id="consumers">-</strong>
+        <small>Procesos robot conectados</small>
+      </article>
+      <article>
+        <span>Descartados</span>
+        <strong id="dead">-</strong>
+        <small>Pedidos que no han podido procesarse</small>
+      </article>
+    </section>
+    <p class="stats-note">Estadísticas aproximadas, actualizadas periódicamente por RabbitMQ.</p>
+
+    <section class="workspace">
+      <form id="single-form">
+        <h2>Enviar un pedido</h2>
+        <label>
+          Tiempo simulado de trabajo (ms)
+          <input name="processing_ms" type="number" min="50" max="30000" value="10000">
+          <small>Cuánto tardará el robot en completar el pedido.</small>
+        </label>
+        <label>
+          Resultado simulado
+          <select name="simulate_error">
+            <option value="none">Correcto</option>
+            <option value="transient">Error temporal: se reintentará</option>
+            <option value="permanent">Error permanente: irá a la DLQ</option>
+          </select>
+          <small>Sirve para probar confirmaciones, reintentos y pedidos descartados.</small>
+        </label>
+        <button type="submit">Enviar pedido</button>
+      </form>
+
+      <form id="batch-form">
+        <h2>Enviar varios pedidos</h2>
+        <p class="form-description">Llena la cola para probar varios robots o generar carga.</p>
+        <label>
+          Número de pedidos
+          <input name="count" type="number" min="1" max="1000" value="20">
+          <small>Cantidad de mensajes que se enviarán a RabbitMQ.</small>
+        </label>
+        <label>
+          Tiempo por pedido (ms)
+          <input name="processing_ms" type="number" min="50" max="30000" value="750">
+          <small>Tiempo simulado que necesitará un robot para cada pedido.</small>
+        </label>
+        <label>
+          Generar un error cada N pedidos
+          <input name="error_every" type="number" min="0" max="1000" value="0">
+          <small>Usa 0 para no generar errores. Los errores del lote irán a la DLQ.</small>
+        </label>
+        <button type="submit">Enviar lote</button>
+      </form>
+    </section>
+
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

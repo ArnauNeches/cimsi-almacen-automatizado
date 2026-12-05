@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: warehouse-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  warehouse.json: |-
+    {
+      "annotations":{"list":[]},
+      "editable":true,
+      "graphTooltip":1,
+      "panels":[
+        {"type":"stat","title":"Pedidos pendientes","id":1,"gridPos":{"h":6,"w":6,"x":0,"y":0},"targets":[{"expr":"sum(rabbitmq_queue_messages_ready{namespace=\"warehouse\",queue=\"orders.ready\"})","legendFormat":"Pendientes"}]},
+        {"type":"stat","title":"Pedidos en proceso","id":2,"gridPos":{"h":6,"w":6,"x":6,"y":0},"targets":[{"expr":"sum(rabbitmq_queue_messages_unacked{namespace=\"warehouse\",queue=\"orders.ready\"})","legendFormat":"En proceso"}]},
+        {"type":"stat","title":"Robots conectados","id":3,"gridPos":{"h":6,"w":6,"x":12,"y":0},"targets":[{"expr":"sum(rabbitmq_queue_consumers{namespace=\"warehouse\",queue=\"orders.ready\"})","legendFormat":"Robots"}]},
+        {"type":"stat","title":"Mensajes en DLQ","id":4,"gridPos":{"h":6,"w":6,"x":18,"y":0},"targets":[{"expr":"sum(rabbitmq_queue_messages{namespace=\"warehouse\",queue=\"orders.dead\"})","legendFormat":"DLQ"}]},
+        {"type":"timeseries","title":"Evolución de la cola","id":5,"gridPos":{"h":9,"w":12,"x":0,"y":6},"targets":[{"expr":"sum(rabbitmq_queue_messages_ready{namespace=\"warehouse\",queue=\"orders.ready\"})","legendFormat":"Pendientes"},{"expr":"sum(rabbitmq_queue_messages_unacked{namespace=\"warehouse\",queue=\"orders.ready\"})","legendFormat":"En proceso"}]},
+        {"type":"timeseries","title":"Resultados de robots por segundo","id":6,"gridPos":{"h":9,"w":12,"x":12,"y":6},"targets":[{"expr":"sum(rate(warehouse_robot_orders_processed_total[1m]))","legendFormat":"Completados/s"},{"expr":"sum(rate(warehouse_robot_orders_failed_total[1m]))","legendFormat":"Fallidos/s"},{"expr":"sum(rate(warehouse_robot_orders_requeued_total[1m]))","legendFormat":"Reencolados/s"}]},
+        {"type":"timeseries","title":"Réplicas de robots","id":7,"gridPos":{"h":8,"w":12,"x":0,"y":15},"targets":[{"expr":"kube_deployment_status_replicas_available{namespace=\"warehouse\",deployment=\"robot\"}","legendFormat":"Disponibles"},{"expr":"kube_deployment_spec_replicas{namespace=\"warehouse\",deployment=\"robot\"}","legendFormat":"Deseadas"}]},
+        {"type":"timeseries","title":"Latencia del robot p95","id":8,"gridPos":{"h":8,"w":12,"x":12,"y":15},"targets":[{"expr":"histogram_quantile(0.95, sum by (le) (rate(warehouse_robot_processing_seconds_bucket[5m])))","legendFormat":"p95"}]},
+        {"type":"timeseries","title":"Publicaciones del productor por segundo","id":9,"gridPos":{"h":8,"w":12,"x":0,"y":23},"targets":[{"expr":"sum(rate(warehouse_orders_published_total[1m]))","legendFormat":"Confirmadas/s"},{"expr":"sum(rate(warehouse_order_publish_failures_total[1m]))","legendFormat":"Fallidas/s"}]},
+        {"type":"timeseries","title":"Latencia de publicación p95","id":10,"gridPos":{"h":8,"w":12,"x":12,"y":23},"targets":[{"expr":"histogram_quantile(0.95, sum by (le) (rate(warehouse_order_publish_seconds_bucket[5m])))","legendFormat":"p95"}]}
+      ],
+      "refresh":"5s",
+      "schemaVersion":40,
+      "tags":["CIMSI","RabbitMQ","K3s"],
+      "templating":{"list":[]},
+      "time":{"from":"now-30m","to":"now"},
+      "timezone":"browser",
+      "title":"Almacén automatizado",
+      "uid":"warehouse-overview",
+      "version":1
+    }
+

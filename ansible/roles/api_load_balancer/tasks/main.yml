@@ -1,0 +1,35 @@
+---
+- name: Instalar HAProxy y Keepalived
+  ansible.builtin.apt:
+    name:
+      - haproxy
+      - keepalived
+    state: present
+
+- name: Configurar HAProxy
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+    validate: haproxy -c -f %s
+  notify: Reiniciar HAProxy
+
+- name: Configurar Keepalived
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0600"
+  notify: Reiniciar Keepalived
+
+- name: Activar servicios del endpoint estable
+  ansible.builtin.service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - haproxy
+    - keepalived
+
+- name: Aplicar cambios pendientes antes de instalar K3s
+  ansible.builtin.meta: flush_handlers
+
